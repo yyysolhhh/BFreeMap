@@ -106,3 +106,5 @@ public
 *.njsproj
 *.sln
 *.sw?
+
+demo/
