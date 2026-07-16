@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>장벽 없는 길 - AI 보행 약자 네비게이션</title>
+  <!-- Google Fonts: Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Exif-JS for reading photo GPS metadata -->
+  <script src="https://cdn.jsdelivr.net/npm/exif-js"></script>
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+
+  <!-- 앱 컨테이너 -->
+  <div class="app-container">
+    
+    <!-- 탑 바 -->
+    <header class="app-header">
+      <div class="logo-area">
+        <div class="logo-icon"><i data-lucide="accessibility"></i></div>
+        <div class="logo-text">
+          <h1>Barrier-Free AI</h1>
+          <span>보행 약자를 위한 실시간 장애물 회피 네비게이션</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-settings" class="icon-button" title="설정"><i data-lucide="settings"></i></button>
+      </div>
+    </header>
+
+    <!-- 메인 레이아웃 -->
+    <main class="app-main">
+      
+      <!-- 왼쪽 사이드바 (프로필 및 AI 업로드) -->
+      <aside class="sidebar-left">
+        <!-- 보행 특성 설정 카드 -->
+        <section class="card profile-card">
+          <div class="card-header">
+            <i data-lucide="user"></i>
+            <h2>개인 보행 프로필</h2>
+          </div>
+          <div class="card-body">
+            <div class="profile-options">
+              <label class="toggle-control">
+                <input type="checkbox" id="profile-wheelchair" checked>
+                <span class="control-indicator"></span>
+                <span class="control-label">휠체어 이용자</span>
+              </label>
+              
+              <label class="toggle-control">
+                <input type="checkbox" id="profile-no-escalator" checked>
+                <span class="control-indicator"></span>
+                <span class="control-label">에스컬레이터 탑승 불가 (엘리베이터 필수)</span>
+              </label>
+
+              <label class="toggle-control">
+                <input type="checkbox" id="profile-stroller">
+                <span class="control-indicator"></span>
+                <span class="control-label">유모차 동반</span>
+              </label>
+
+              <label class="toggle-control">
+                <input type="checkbox" id="profile-low-vision">
+                <span class="control-indicator"></span>
+                <span class="control-label">시각 장애 (음성 가이드 활성화)</span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- AI 경로 분석 브리핑 카드 -->
+        <section class="card reason-card hidden" id="ai-reason-card">
+          <div class="card-header">
+            <i data-lucide="brain-circuit" style="color:var(--bypass-color)"></i>
+            <h2 style="color:var(--bypass-color)">AI 우회 경로 분석 인사이트</h2>
+          </div>
+          <div class="card-body" id="ai-reason-body">
+            <!-- JS에 의해 보행 특성별 우회 분석 코멘트가 삽입됩니다 -->
+          </div>
+        </section>
+
+        <!-- AI 장애물 실시간 제보 및 분석 -->
+        <section class="card upload-card">
+          <div class="card-header">
+            <i data-lucide="camera"></i>
+            <h2>AI 실시간 장애물 제보</h2>
+          </div>
+          <div class="card-body">
+            <p class="section-desc">사진을 업로드하면 AI가 위험 요소와 위험도를 자동 분석하여 즉시 지도에 제보합니다.</p>
+            
+            <div id="drop-zone" class="upload-drop-zone">
+              <input type="file" id="file-input" accept="image/*" style="display: none;">
+              <i data-lucide="upload-cloud" class="upload-icon"></i>
+              <p>사진 파일을 드래그하거나 클릭하여 제보</p>
+              <span>(예: 보도블록 파손, 계단, 진입 차단봉 등)</span>
+            </div>
+
+            <!-- 분석 중 로딩 바 -->
+            <div id="ai-loading" class="ai-loading-container hidden">
+              <div class="ai-pulse-bar"></div>
+              <p>AI가 이미지에서 장애물을 분석하고 있습니다...</p>
+            </div>
+
+            <!-- 제보된 장애물 리스트 -->
+            <div class="reported-list-container">
+              <h3>실시간 제보 이력</h3>
+              <div id="reported-list" class="reported-list">
+                <!-- 동적으로 추가됨 -->
+                <div class="empty-list-msg">제보된 장애물이 없습니다.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- 중앙 지도 영역 -->
+      <section class="map-section">
+        <!-- 데모용 안내 및 노선 제어 패널 -->
+        <div class="map-controls">
+          <div class="search-box-container">
+            <div class="search-box-row">
+              <div class="input-with-icon">
+                <i data-lucide="map-pin" style="color:#ef4444; width:14px; height:14px;"></i>
+                <input type="text" id="route-start" placeholder="출발지 입력 (예: 신도림역)" value="신도림역 1번출구">
+              </div>
+              <div class="input-with-icon">
+                <i data-lucide="navigation" style="color:#10b981; width:14px; height:14px;"></i>
+                <input type="text" id="route-end" placeholder="도착지 입력 (예: 신도림동 현대아파트)" value="디큐브시티">
+              </div>
+              <button id="btn-find-path" class="path-search-button">경로 탐색</button>
+            </div>
+            <div class="search-box-presets">
+              <span class="preset-label">데모 시나리오:</span>
+              <select id="route-selector">
+                <option value="route1">경로 1: 신도림역 1번 출구 ↔ 테크노마트 주변 인도</option>
+                <option value="route2">경로 2: 강남역 11번 출구 ↔ 역삼역 방향 보도</option>
+                <option value="route3">경로 3: 홍대입구역 8번 출구 ↔ 연남동 경의선 숲길 초입</option>
+              </select>
+            </div>
+          </div>
+          <div class="route-stat-badge">
+            <div class="stat-item">
+              <span class="label">일반 경로</span>
+              <span id="route-normal-dist" class="val">320m</span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-item active-bypass">
+              <span class="label">AI 우회 경로</span>
+              <span id="route-bypass-dist" class="val">450m</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Google Map Container -->
+        <div id="map">
+          <!-- 맵 로드 전 럭셔리한 플레이스홀더 -->
+          <div class="map-placeholder">
+            <div class="spinner"></div>
+            <p>지도를 로드하는 중입니다...</p>
+            <span class="gmp-cost-notice">※ Google Maps Platform API 사용으로 비용이 발생할 수 있습니다. 데모 키를 활용할 수 있습니다.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 오른쪽 사이드바 (역사 내 엘리베이터 및 약도 안내) -->
+      <aside class="sidebar-right">
+        <section class="card indoor-card">
+          <div class="card-header">
+            <i data-lucide="map"></i>
+            <h2>역사 내 수직 이동 가이드</h2>
+          </div>
+          <div class="card-body">
+            <div class="station-select-group">
+              <label for="station-select">역 선택</label>
+              <select id="station-select">
+                <option value="sindorim">신도림역 (1호선/2호선 환승)</option>
+                <option value="gangnam">강남역 (2호선/신분당선)</option>
+                <option value="hongdae">홍대입구역 (2호선/공항철도)</option>
+              </select>
+            </div>
+
+            <!-- 내부 약도 시각화 (SVG) -->
+            <div class="indoor-map-container">
+              <div class="indoor-map-header">
+                <span>역사 내부 수직 동선 약도</span>
+                <span class="badge">Elevator Route</span>
+              </div>
+              <div id="indoor-svg-canvas" class="indoor-svg-canvas">
+                <!-- JS에서 SVG 맵을 생성하여 삽입 -->
+              </div>
+            </div>
+
+            <!-- 상세 길 안내 텍스트 -->
+            <div class="indoor-directions">
+              <h3>상세 이동 동선 및 소요 시간</h3>
+              <div class="info-row">
+                <div class="info-tile">
+                  <span class="tile-label">총 이동 거리</span>
+                  <span id="indoor-dist" class="tile-val">120m</span>
+                </div>
+                <div class="info-tile">
+                  <span class="tile-label">예상 소요 시간</span>
+                  <span id="indoor-time" class="tile-val">약 4분</span>
+                </div>
+              </div>
+              
+              <ul id="direction-steps" class="direction-steps">
+                <!-- 동적으로 채워짐 -->
+              </ul>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+    </main>
+
+    <!-- Google Maps Platform Compliance Footer -->
+    <footer class="app-footer">
+      <p class="gmp-compliance-text">
+        Usage of Google Maps Platform products and services may incur costs against your Google Cloud project billing account. 
+        Google-sourced code snippets are provided 'as-is' under the Apache 2.0 License. 
+        Use of this code is subject to the <a href="https://cloud.google.com/maps-platform/terms" target="_blank">Google Maps Platform Terms of Service</a>.
+      </p>
+    </footer>
+  </div>
+
+  <!-- 설정 모달 (API 키 입력 등) -->
+  <div id="settings-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>개발자 설정 (API Key 구성)</h2>
+        <button id="btn-close-settings" class="close-button">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">데모를 위해 Google Maps Key 및 Gemini API Key를 구성할 수 있습니다. 입력하지 않을 경우 데모 모드로 가상의 분석 및 경로 시뮬레이션을 수행합니다.</p>
+        
+        <div class="form-group">
+          <label for="maps-key-input">Google Maps API Key</label>
+          <input type="text" id="maps-key-input" placeholder="AIzaSy... (공란 시 데모 키 사용)">
+          <div class="help-text">
+            키가 없을 경우 <a href="https://mapsplatform.google.com/maps-demo-key" target="_blank">Maps Demo Key</a> 발급 가이드를 활용해 획득하세요.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="gemini-key-input">Gemini API Key</label>
+          <input type="password" id="gemini-key-input" placeholder="AIzaSy... (공란 시 시뮬레이션 모드로 작동)">
+          <div class="help-text">
+            Gemini key를 등록하면 카메라 제보 시 실제 AI 시각 모델(`gemini-2.5-flash`)이 사진을 판독합니다.
+          </div>
+        </div>
+        
+        <div class="modal-actions">
+          <button id="btn-save-settings" class="primary-button">설정 저장 및 새로고침</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    // Lucide 아이콘 초기화
+    lucide.createIcons();
+  </script>
+</body>
+</html>
