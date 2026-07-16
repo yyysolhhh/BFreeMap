@@ -431,41 +431,50 @@ const INDOOR_DATA = {
   }
 };
 
-// ----------------------------------------------------
-// 앱 라이프사이클 이니셜라이저
-// ----------------------------------------------------
-document.addEventListener('DOMContentLoaded', () => {
+function initApp() {
   setupSettingsUI();
   setupSidebarInteractions();
   setupIndoorGuide();
   
-  // 지도 로드 시도
-  const savedMapsKey = localStorage.getItem(STORAGE_MAPS_KEY);
+  // 지도 로드 시도 (로컬 .env의 환경변수 키 우선 적용)
+  const savedMapsKey = window.ENV.GOOGLE_MAPS_API_KEY || localStorage.getItem(STORAGE_MAPS_KEY);
   loadMapLibrary(savedMapsKey);
 
   // 초기 AI 브리핑 카드 로드
   updateAIReasoningInsight();
-});
+}
+
+// 동적 주입(Async Dotenv Fetch) 방식에 맞춰 DOM 로딩 완료 여부를 체크하여 실행
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initApp);
+} else {
+  initApp();
+}
 
 // ----------------------------------------------------
 // 1. 지도 로드 시스템 (Google Maps + Leaflet Fallback)
 // ----------------------------------------------------
 function loadMapLibrary(apiKey) {
-  // Leaflet.js 스타일 리소스 먼저 로드 (언제든 예비용으로 쓸 수 있도록)
-  loadLeafletResources(() => {
-    if (apiKey) {
-      // API Key가 명시적으로 등록된 경우 구글 맵 로딩
-      mapType = 'google';
-      loadGoogleMapsScript(apiKey);
-    } else {
-      // 기본적으로는 키 입증 실패 우려를 방지하고 오프라인 데모를 완벽 보장하는 Leaflet 맵 로드
+  if (apiKey) {
+    // API Key가 명시적으로 등록된 경우, Leaflet 리소스를 미리 받지 않고 곧바로 구글 맵 기동
+    mapType = 'google';
+    loadGoogleMapsScript(apiKey);
+  } else {
+    // 기본적으로는 키가 없는 경우에만 예비용 Leaflet 지도를 로딩
+    loadLeafletResources(() => {
       mapType = 'leaflet';
       initLeafletMap();
-    }
-  });
+    });
+  }
 }
 
 function loadLeafletResources(callback) {
+  // 중복 로드 방지
+  if (window.L) {
+    if (callback) callback();
+    return;
+  }
+
   // Leaflet CSS
   const link = document.createElement('link');
   link.rel = 'stylesheet';
@@ -476,6 +485,9 @@ function loadLeafletResources(callback) {
   const script = document.createElement('script');
   script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
   script.onload = callback;
+  script.onerror = () => {
+    console.error("Leaflet 리소스 로드 실패. 지도를 표시할 수 없습니다.");
+  };
   document.head.appendChild(script);
 }
 
@@ -497,14 +509,16 @@ function loadGoogleMapsScript(apiKey) {
 
   const script = document.createElement('script');
   script.id = 'google-maps-script';
-  // AdvancedMarkerElement 및 Route를 안전하게 쓰기 위해 v=weekly 사용
-  script.src = `https://maps.googleapis.com/maps/api/js?v=weekly&key=${apiKey}&callback=initGoogleMapCallback`;
+  // AdvancedMarkerElement 및 Route를 안전하게 쓰기 위해 v=weekly 및 libraries=marker 추가 사용
+  script.src = `https://maps.googleapis.com/maps/api/js?v=weekly&key=${apiKey}&libraries=marker&callback=initGoogleMapCallback`;
   script.async = true;
   script.defer = true;
   script.onerror = () => {
     console.warn("Google Maps 로딩 실패. Leaflet 지도로 전환합니다.");
-    mapType = 'leaflet';
-    initLeafletMap();
+    loadLeafletResources(() => {
+      mapType = 'leaflet';
+      initLeafletMap();
+    });
   };
   document.head.appendChild(script);
 }
@@ -517,6 +531,16 @@ let leafletBypassPolyline = null;
 let leafletMarkers = [];
 
 function initLeafletMap() {
+  // 구글 지도 비활성화 상태 배너 노출 및 검색 락 가동
+  const warningBanner = document.getElementById('google-api-warning');
+  if (warningBanner) warningBanner.classList.remove('hidden');
+  const startInput = document.getElementById('route-start');
+  const endInput = document.getElementById('route-end');
+  const findBtn = document.getElementById('btn-find-path');
+  if (startInput) startInput.disabled = true;
+  if (endInput) endInput.disabled = true;
+  if (findBtn) findBtn.disabled = true;
+
   const mapContainer = document.getElementById('map');
   mapContainer.innerHTML = ''; // 플레이스홀더 클리어
 
@@ -691,6 +715,16 @@ let googleBypassPolyline = null;
 let googleMarkers = [];
 
 async function initGoogleMap() {
+  // 구글 맵 활성화 시 도보 검색창 활성화 및 배너 은닉
+  const warningBanner = document.getElementById('google-api-warning');
+  if (warningBanner) warningBanner.classList.add('hidden');
+  const startInput = document.getElementById('route-start');
+  const endInput = document.getElementById('route-end');
+  const findBtn = document.getElementById('btn-find-path');
+  if (startInput) startInput.disabled = false;
+  if (endInput) endInput.disabled = false;
+  if (findBtn) findBtn.disabled = false;
+
   const mapContainer = document.getElementById('map');
   mapContainer.innerHTML = ''; // 플레이스홀더 클리어
 
@@ -1137,7 +1171,7 @@ async function handleImageUpload(file) {
     // 2.5초 간 AI 분석 중인 효과를 보여주며 데모 무드 조성
     await new Promise(resolve => setTimeout(resolve, 2500));
 
-    const geminiKey = localStorage.getItem(STORAGE_GEMINI_KEY);
+    const geminiKey = window.ENV.GEMINI_API_KEY || localStorage.getItem(STORAGE_GEMINI_KEY);
     let analysisResult = null;
 
     if (geminiKey) {
@@ -1552,42 +1586,89 @@ function checkPathObstacleCollision(path, obstacle) {
   return minDistance;
 }
 
-// OpenStreetMap Nominatim 지오코딩 API 호출
-async function geocodeAddress(query) {
-  // 해커톤 데모이므로 지오코딩 쿼리 보정 (한국 내 검색 우선)
-  const safeQuery = query.includes("서울") || query.includes("역") ? query : `서울 ${query}`;
-  const encodedQuery = encodeURIComponent(safeQuery);
-  const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodedQuery}`);
-  if (!response.ok) throw new Error("지오코딩 API 호출에 실패했습니다.");
-  const data = await response.json();
-  if (data.length === 0) return null;
-  return {
-    lat: parseFloat(data[0].lat),
-    lng: parseFloat(data[0].lon),
-    displayName: data[0].display_name
-  };
+// Google Geocoding API 기반 지명 주소 검색 호출
+function geocodeAddress(query) {
+  return new Promise((resolve, reject) => {
+    if (typeof google === "undefined" || !google.maps || !google.maps.Geocoder) {
+      reject(new Error("구글 지도 SDK가 활성화되지 않았습니다."));
+      return;
+    }
+    const geocoder = new google.maps.Geocoder();
+    const safeQuery = query.includes("서울") || query.includes("역") ? query : `서울 ${query}`;
+    geocoder.geocode({ address: safeQuery }, (results, status) => {
+      if (status === "OK" && results && results[0]) {
+        const loc = results[0].geometry.location;
+        resolve({
+          lat: loc.lat(),
+          lng: loc.lng(),
+          displayName: results[0].formatted_address
+        });
+      } else {
+        reject(new Error("구글 주소 변환에 실패했습니다. (상태: " + status + ")"));
+      }
+    });
+  });
 }
 
-// 실제 보행자(Foot)용 OSRM 경로 찾기 호출 (OSM 독일 커뮤니티 공용 서버)
-// 일반 차량(driving) 엔진 대신 보행자용 네트워크(routed-foot)를 활용하여 일방통행 제한이 없고 계단 및 지름길 통과 가능
-async function fetchOSRMRoute(waypoints) {
-  const coordString = waypoints.map(w => `${w.lng},${w.lat}`).join(';');
-  const response = await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/driving/${coordString}?overview=full&geometries=geojson`);
-  if (!response.ok) throw new Error("보행자 경로 탐색 API 호출에 실패했습니다.");
-  const data = await response.json();
-  if (!data.routes || data.routes.length === 0) return null;
-  
-  const route = data.routes[0];
-  const coordinates = route.geometry.coordinates.map(c => ({
-    lat: c[1],
-    lng: c[0]
-  }));
-  
-  return {
-    coordinates: coordinates,
-    distance: Math.round(route.distance), // 미터
-    duration: Math.round(route.duration / 60) // 분
-  };
+// Google Directions API 기반 보행자(Walking) 경로 찾기 호출
+// 일반 차량 엔진 대신 도보(WALKING) 모드를 활용하여 일방통행 제한이 없고 인도망과 계단을 반영한 최단거리 탐색
+function fetchGoogleRoute(waypoints) {
+  return new Promise((resolve, reject) => {
+    if (typeof google === "undefined" || !google.maps || !google.maps.DirectionsService) {
+      reject(new Error("구글 지도 SDK가 활성화되지 않았습니다."));
+      return;
+    }
+    const directionsService = new google.maps.DirectionsService();
+    const origin = waypoints[0];
+    const destination = waypoints[waypoints.length - 1];
+    const googleWaypoints = [];
+    
+    // 경유지 포맷팅
+    for (let i = 1; i < waypoints.length - 1; i++) {
+      googleWaypoints.push({
+        location: new google.maps.LatLng(waypoints[i].lat, waypoints[i].lng),
+        stopover: false
+      });
+    }
+
+    const request = {
+      origin: new google.maps.LatLng(origin.lat, origin.lng),
+      destination: new google.maps.LatLng(destination.lat, destination.lng),
+      waypoints: googleWaypoints,
+      travelMode: google.maps.TravelMode.WALKING
+    };
+
+    directionsService.route(request, (result, status) => {
+      if (status === "OK" && result && result.routes && result.routes[0]) {
+        const route = result.routes[0];
+        const legs = route.legs;
+        const coordinates = [];
+        let totalDistance = 0;
+        let totalDuration = 0;
+        
+        legs.forEach(leg => {
+          totalDistance += leg.distance.value;
+          totalDuration += leg.duration.value;
+          leg.steps.forEach(step => {
+            step.path.forEach(latLng => {
+              coordinates.push({
+                lat: latLng.lat(),
+                lng: latLng.lng()
+              });
+            });
+          });
+        });
+
+        resolve({
+          coordinates: coordinates,
+          distance: Math.round(totalDistance),
+          duration: Math.round(totalDuration / 60)
+        });
+      } else {
+        reject(new Error("구글 경로 검색 실패. (상태: " + status + ")"));
+      }
+    });
+  });
 }
 
 // 메인 실시간 실제 검색 경로 탐색 핸들러
@@ -1605,11 +1686,11 @@ async function executeCustomRouteSearch() {
   if (loadingEl) {
     loadingEl.classList.remove('hidden');
     const pText = loadingEl.querySelector('p');
-    if (pText) pText.innerText = "OSM 지오코딩 및 실제 OSRM 라우팅 탐색 중...";
+    if (pText) pText.innerText = "구글 Geocoding 및 Directions API로 도보 경로 탐색 중...";
   }
 
   try {
-    // 1. 지오코딩 수행
+    // 1. 구글 지오코딩 수행
     const startResult = await geocodeAddress(startInput);
     if (!startResult) {
       alert(`출발지 "${startInput}"을(를) 찾을 수 없습니다. 명칭을 확인해 주세요.`);
@@ -1621,8 +1702,8 @@ async function executeCustomRouteSearch() {
       return;
     }
 
-    // 2. 일반 최단 보행 경로 OSRM 호출
-    const normalRoute = await fetchOSRMRoute([startResult, endResult]);
+    // 2. 구글 일반 최단 보행 경로 호출
+    const normalRoute = await fetchGoogleRoute([startResult, endResult]);
     if (!normalRoute) {
       alert("출발지와 도착지 간의 보행 경로를 탐색할 수 없습니다.");
       return;
@@ -1651,26 +1732,26 @@ async function executeCustomRouteSearch() {
     let strollerRoute = null;
     let lowVisionRoute = null;
 
-    // 만약 경로 상 충돌한 장애물이 존재한다면 경유지(Waypoint) 우회 유도
+    // 만약 경로 상 충돌한 장애물이 존재한다면 구글 Directions를 경유지(Waypoint) 우회로 유도
     if (collidedObstacles.length > 0) {
-      console.log(`경로 상 충돌 장애물 감지됨 (${collidedObstacles.length}개). 우회 재라우팅을 시도합니다.`);
+      console.log(`경로 상 충돌 장애물 감지됨 (${collidedObstacles.length}개). 구글 우회 재라우팅을 시도합니다.`);
       const mainObs = collidedObstacles[0];
       
       // 휠체어 우회용 경유지 (북동쪽 - 최소 반경 약 40m 우회)
       const wpWheelchair = { lat: mainObs.lat + 0.00035, lng: mainObs.lng + 0.00035 };
-      wheelchairRoute = await fetchOSRMRoute([startResult, wpWheelchair, endResult]);
+      wheelchairRoute = await fetchGoogleRoute([startResult, wpWheelchair, endResult]);
 
       // 에스컬레이터 불가 우회용 경유지 (북서쪽 - 최소 반경 약 30m 우회)
       const wpNoEsc = { lat: mainObs.lat + 0.00025, lng: mainObs.lng - 0.0003 };
-      noEscalatorRoute = await fetchOSRMRoute([startResult, wpNoEsc, endResult]);
+      noEscalatorRoute = await fetchGoogleRoute([startResult, wpNoEsc, endResult]);
 
       // 유모차 우회용 경유지 (남동쪽 - 최소 반경 약 30m 우회)
       const wpStroller = { lat: mainObs.lat - 0.00025, lng: mainObs.lng + 0.0003 };
-      strollerRoute = await fetchOSRMRoute([startResult, wpStroller, endResult]);
+      strollerRoute = await fetchGoogleRoute([startResult, wpStroller, endResult]);
 
       // 시각장애 우회용 경유지 (남서쪽 - 최소 반경 약 30m 우회)
       const wpLowVision = { lat: mainObs.lat - 0.0003, lng: mainObs.lng - 0.00025 };
-      lowVisionRoute = await fetchOSRMRoute([startResult, wpLowVision, endResult]);
+      lowVisionRoute = await fetchGoogleRoute([startResult, wpLowVision, endResult]);
     }
 
     // 예비용 Jitter 우회 처리 (오류/미감지 대비 모양 다각화 및 단거리 미세 튜닝)
@@ -1679,19 +1760,19 @@ async function executeCustomRouteSearch() {
 
     if (!wheelchairRoute) {
       const wp = { lat: latMid + 0.00025, lng: lngMid + 0.00025 };
-      wheelchairRoute = await fetchOSRMRoute([startResult, wp, endResult]) || normalRoute;
+      wheelchairRoute = await fetchGoogleRoute([startResult, wp, endResult]) || normalRoute;
     }
     if (!noEscalatorRoute) {
       const wp = { lat: latMid + 0.00015, lng: lngMid - 0.00015 };
-      noEscalatorRoute = await fetchOSRMRoute([startResult, wp, endResult]) || normalRoute;
+      noEscalatorRoute = await fetchGoogleRoute([startResult, wp, endResult]) || normalRoute;
     }
     if (!strollerRoute) {
       const wp = { lat: latMid - 0.0002, lng: lngMid + 0.0002 };
-      strollerRoute = await fetchOSRMRoute([startResult, wp, endResult]) || normalRoute;
+      strollerRoute = await fetchGoogleRoute([startResult, wp, endResult]) || normalRoute;
     }
     if (!lowVisionRoute) {
       const wp = { lat: latMid - 0.0002, lng: lngMid - 0.0002 };
-      lowVisionRoute = await fetchOSRMRoute([startResult, wp, endResult]) || normalRoute;
+      lowVisionRoute = await fetchGoogleRoute([startResult, wp, endResult]) || normalRoute;
     }
 
     // 5. 'custom' 경로 데이터셋 생성

@@ -142,6 +142,9 @@
                 <option value="route3">경로 3: 홍대입구역 8번 출구 ↔ 연남동 경의선 숲길 초입</option>
               </select>
             </div>
+            <div id="google-api-warning" class="google-api-warning hidden">
+              ⚠️ 실시간 실제 경로 검색 기능은 구글 API 키 환경변수(.env) 기입 시 활성화됩니다. (현재 데모용 노선만 구동 가능)
+            </div>
           </div>
           <div class="route-stat-badge">
             <div class="stat-item">
@@ -262,10 +265,48 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
   <script>
-    // Lucide 아이콘 초기화
-    lucide.createIcons();
+    // 앱 기동 시 로컬 .env 환경설정 파일을 비동기로 fetch하여 전역 window.ENV에 채워주는 엔진
+    window.ENV = { GOOGLE_MAPS_API_KEY: "", GEMINI_API_KEY: "" };
+    
+    async function initAppWithEnv() {
+      try {
+        const response = await fetch('.env');
+        if (response.ok) {
+          const text = await response.text();
+          const lines = text.split('\n');
+          lines.forEach(line => {
+            const trimmed = line.trim();
+            if (trimmed && !trimmed.startsWith('#')) {
+              const parts = trimmed.split('=');
+              if (parts.length >= 2) {
+                const key = parts[0].trim();
+                let value = parts.slice(1).join('=').trim();
+                // 따옴표(" or ')로 감싸져 있는 경우 안전하게 제거
+                if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+                  value = value.slice(1, -1).trim();
+                }
+                window.ENV[key] = value;
+              }
+            }
+          });
+        } else {
+          console.warn("[dotenv] .env 설정 파일이 없어 데모 폴백 모드로 작동합니다.");
+        }
+      } catch (err) {
+        console.warn("[dotenv] .env 파일을 읽는 도중 오류가 발생했습니다.", err);
+      } finally {
+        // .env 취득 완료 후 app.js의 실질적인 로드 및 실행을 담당하는 스크립트 태그 동적 인젝션
+        const script = document.createElement('script');
+        script.src = "app.js";
+        script.onload = () => {
+          lucide.createIcons();
+        };
+        document.body.appendChild(script);
+      }
+    }
+    
+    initAppWithEnv();
   </script>
 </body>
 </html>

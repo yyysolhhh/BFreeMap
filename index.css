@@ -1021,3 +1021,16 @@ aside {
   color: var(--text-secondary);
   line-height: 1.4;
 }
+
+/* Google API Warning Banner */
+.google-api-warning {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #f87171;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-family: var(--font-family);
+  font-size: 11px;
+  line-height: 1.4;
+  margin-top: 4px;
+}
