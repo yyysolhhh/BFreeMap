@@ -20,13 +20,14 @@
 
 온길 서비스는 신뢰성 높은 보행 경험과 최적의 성능을 보증하기 위해 구글의 핵심 클라우드 플랫폼 서비스와 현대적인 프론트엔드 오픈소스 기술을 융합하여 설계되었습니다.
 
-### ① 사용한 구글 서비스 (Google Services)
-- Google Maps JavaScript API (v3): 정밀 지도 렌더링, 무장애 노선(Polyline) 드로잉, 휠체어 전용 경사로 및 턱낮춤 지점의 벡터 렌더링에 사용됩니다.
-- Google Maps Advanced Marker API: 구글의 최신 AdvancedMarkerElement 및 DEMO_MAP_ID 벡터 마커 아키텍처를 도입하여 다이내믹한 3D 입체형 마커 및 제보 알림 팝업창을 구성합니다.
-- Google Places API Autocomplete Service: 교통약자가 목적지를 검색할 때 브라우저 CORS 제약 없이 대한민국 전역의 정밀 주소와 장소명을 연동하여 입력창 아래에 실시간 추천해 줍니다.
-- Google AI Studio Gemini 2.5 Flash API: 고도의 멀티모달 비전 모델을 내장하여, 사용자가 크라우드 소싱으로 제보한 장애물 현장 스냅샷을 실시간으로 분석하고 등급화(HIGH/MEDIUM/LOW)하여 정형화된 안내 JSON 데이터로 추출해 줍니다.
-- Google Fonts (Outfit / Inter): 영문 서체 및 현대적 UI 장치에 활용되어 테크니컬하고 감성적인 다크 네온 디자인의 세련미를 보조합니다.
+### ① 사용한 구글 클라우드 API (Google Cloud Platform APIs)
+실제 온길 서비스 구동 시 작동하며 구글 클라우드 콘솔(Google Cloud Console)에서 활성화해야 하는 핵심 API 목록입니다.
+- **Directions API**: 출발지부터 목적지까지의 인도 보행 경로 정보를 불러와 가속화 및 최단거리 궤적을 빌드하는 데 사용됩니다.
+- **Geocoding API**: 텍스트 형태의 검색 장소 및 제보 지명 좌표를 정확한 위도와 경도로 고속 디코딩 변환하는 데 사용됩니다.
+- **Maps JavaScript API**: 메인 다크 테마 지도 렌더링, 정밀 폴리라인 드로잉, 주소 자동완성(Places Autocomplete), 그리고 교통약자용 슬로프·엘리베이터 위치 시각화를 위한 입체 벡터 마커(`AdvancedMarkerElement`) 표시에 사용됩니다.
+- **Generative Language API (Gemini API)**: 고도의 멀티모달 비전 모델(`gemini-3.5-flash`)을 직접 호출하여, 사용자가 찍어 올린 제보 사진을 실시간 분석하고 장애물 식별 정보와 위험 강도를 JSON 정형 데이터로 도출하는 데 사용됩니다.
 
+---
 ### ② 전체 기술 스택 (Technology Stack)
 - 프론트엔드 엔진: React 18.3 (컴포넌트 단위 단일 페이지 애플리케이션 아키텍처)
 - 개발 및 번들러: Vite 5.3 (고속 모듈 번들링 및 실시간 코드 변경 핫 리로드 지원)
