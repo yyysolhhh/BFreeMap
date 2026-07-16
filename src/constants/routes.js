@@ -266,6 +266,96 @@ export const DEMO_ROUTES = {
       stroller: "380m / 도보 5분",
       lowVision: "430m / 도보 6분"
     }
+  },
+  route4: {
+    name: "동대입구역 5번 출구 ↔ 신라호텔 로비",
+    center: { lat: 37.5574, lng: 127.0053 },
+    zoom: 17,
+    normalPath: [
+      { lat: 37.558348, lng: 127.004833 }, // 동대입구역 5번 출구
+      { lat: 37.558130, lng: 127.005110 }, // 정문 진입
+      { lat: 37.557400, lng: 127.005300 }, // 야외 계단 지름길 진입 (휠체어 진입 불가 단차)
+      { lat: 37.556600, lng: 127.005400 }, // 가파른 직선 계단 구간
+      { lat: 37.555700, lng: 127.005500 }  // 신라호텔 로비 도착 (총 380m 최단거리)
+    ],
+    // 휠체어 우회로: 야외 계단 장애물을 회피하여 지그재그 완만 경사 야외 정원길로 우회 (총 450m)
+    wheelchairPath: [
+      { lat: 37.558348, lng: 127.004833 }, // 동대입구역 5번 출구
+      { lat: 37.558130, lng: 127.005110 }, // 정문 슬로프 연결 통로
+      { lat: 37.557700, lng: 127.005450 }, // 주차장 앞 완만 회전로 경유
+      { lat: 37.556900, lng: 127.005600 },
+      { lat: 37.556200, lng: 127.005500 }, // 지그재그 야외정원 경사 슬로프
+      { lat: 37.555700, lng: 127.005500 }  // 신라호텔 로비 도착
+    ],
+    noEscalatorPath: [
+      { lat: 37.558348, lng: 127.004833 },
+      { lat: 37.558130, lng: 127.005110 },
+      { lat: 37.557300, lng: 127.005200 },
+      { lat: 37.556500, lng: 127.005300 },
+      { lat: 37.555700, lng: 127.005500 }
+    ],
+    strollerPath: [
+      { lat: 37.558348, lng: 127.004833 },
+      { lat: 37.558130, lng: 127.005110 },
+      { lat: 37.557500, lng: 127.005400 },
+      { lat: 37.556600, lng: 127.005500 },
+      { lat: 37.555700, lng: 127.005500 }
+    ],
+    lowVisionPath: [
+      { lat: 37.558348, lng: 127.004833 },
+      { lat: 37.558130, lng: 127.005110 },
+      { lat: 37.557100, lng: 127.005150 }, // 안내 점자 블록 완비 동선
+      { lat: 37.556000, lng: 127.005350 },
+      { lat: 37.555700, lng: 127.005500 }
+    ],
+    obstacles: [
+      {
+        id: "obs_shilla_stairs",
+        title: "호텔 야외 직선 연결 계단 (단차 7m)",
+        lat: 37.557400,
+        lng: 127.005300,
+        severity: "high",
+        desc: "호텔 야외 정원으로 올라가는 높은 화강암 계단 구간으로 휠체어/유모차 전면 통행 불가능."
+      },
+      {
+        id: "obs_shilla_gate",
+        title: "호텔 외곽 도로변 인도 보도블록 유실 구역",
+        lat: 37.558100,
+        lng: 127.006800,
+        severity: "medium",
+        desc: "하수관 긴급 보수공사로 인도 파손 및 임시 덮개 보도. 바퀴가 걸려 넘어지거나 바퀴 빠짐 우려가 크므로 우회가 절대적 권장됨."
+      }
+    ],
+    landmarks: [
+      {
+        title: "동대입구역 5번 출구 엘리베이터 (장충체육관 앞)",
+        lat: 37.558348,
+        lng: 127.004833,
+        type: "elevator",
+        desc: "대합실(B1F)에서 지하 계단을 피하고 안전하게 도로 지상층(1F)으로 출입 가능한 무장애 이동 수단."
+      },
+      {
+        title: "정문 차량 차단 게이트 슬로프 우회로",
+        lat: 37.558130,
+        lng: 127.005110,
+        type: "slope",
+        desc: "계단 없이 호텔 진입로로 안전하게 이동할 수 있는 단차 제거 경사로."
+      },
+      {
+        title: "신라호텔 야외 정원 완만 슬로프 산책로",
+        lat: 37.556300,
+        lng: 127.005400,
+        type: "slope",
+        desc: "호텔 정문 인도에서 신라호텔 로비(높은 지대)까지 휠체어나 유모차가 미끄러지지 않게 이동 가능하도록 완만한 경사 지그재그 보행 슬로프."
+      }
+    ],
+    stats: { 
+      normal: "380m / 도보 5분 (야외 계단 지름길)", 
+      wheelchair: "450m / 휠체어 7분 (완만 경사 우회)",
+      noEscalator: "410m / 도보 6분",
+      stroller: "440m / 도보 6분",
+      lowVision: "460m / 도보 7분"
+    }
   }
 };
 
@@ -373,6 +463,41 @@ export const INDOOR_DATA = {
         <text x="245" y="70" fill="#06b6d4" font-size="8" font-weight="bold">EV 홍대-2</text>
         <text x="50" y="165" fill="#f3f4f6" font-size="9">승강장 출발</text>
         <text x="300" y="45" fill="#f3f4f6" font-size="9">지상 출구</text>
+      </svg>
+    `
+  },
+  dongdae: {
+    steps: [
+      { title: "동대입구역 3호선 승강장 하차", desc: "장충체육관 및 신라호텔 방면 표지판을 따라 내부 무장애 엘리베이터를 탑승하여 B1F 대합실로 승강합니다." },
+      { title: "대합실 무장애 자동 슬라이딩 개찰구 통과", desc: "대합실 왼쪽 끝에 설치된 넓은 패밀리/교통약자 겸용 프리패스 게이트를 태그하여 통과합니다." },
+      { title: "5번 출구 앞 전용 엘리베이터 탑승", desc: "체육관 연계용 지상 전용 5번 출구 엘리베이터를 타고 1F 인도 광장으로 무장애 수직 연계 이동합니다." },
+      { title: "정문 초입 완만 인도 슬로프 진입", desc: "하차 후 장충체육관 앞 광장을 거쳐 신라호텔 차량 게이트 안쪽의 보행자 슬로프 인도로 수평 진입합니다." }
+    ],
+    distance: "90m",
+    time: "약 3분",
+    svg: `
+      <svg viewBox="0 0 400 180" width="100%" height="100%">
+        <line x1="20" y1="30" x2="380" y2="30" stroke="#1e293b" stroke-width="2" stroke-dasharray="4 4" />
+        <line x1="20" y1="90" x2="380" y2="90" stroke="#1e293b" stroke-width="2" stroke-dasharray="4 4" />
+        <line x1="20" y1="150" x2="380" y2="150" stroke="#1e293b" stroke-width="2" stroke-dasharray="4 4" />
+        <text x="25" y="25" fill="#94a3b8" font-size="10" font-family="monospace">1F 지상 (5번출구)</text>
+        <text x="25" y="85" fill="#94a3b8" font-size="10" font-family="monospace">B1 대합실 / 개찰구</text>
+        <text x="25" y="145" fill="#94a3b8" font-size="10" font-family="monospace">B2 3호선 승강장</text>
+        <line x1="130" y1="90" x2="130" y2="150" stroke="#06b6d4" stroke-width="3" />
+        <line x1="270" y1="30" x2="270" y2="90" stroke="#06b6d4" stroke-width="3" />
+        <rect x="180" y="80" width="40" height="20" rx="4" fill="#6366f1" opacity="0.8"/>
+        <text x="185" y="93" fill="white" font-size="8" font-weight="bold">개찰구</text>
+        <path d="M 60 150 L 130 150 L 130 90 L 180 90 M 220 90 L 270 90 L 270 30 L 340 30" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 3" />
+        <circle cx="60" cy="150" r="6" fill="#ef4444" />
+        <circle cx="130" cy="150" r="5" fill="#06b6d4" />
+        <circle cx="130" cy="90" r="5" fill="#06b6d4" />
+        <circle cx="270" cy="90" r="5" fill="#06b6d4" />
+        <circle cx="270" cy="30" r="5" fill="#06b6d4" />
+        <circle cx="340" cy="30" r="6" fill="#10b981" />
+        <text x="115" y="130" fill="#06b6d4" font-size="8" font-weight="bold">EV #1</text>
+        <text x="255" y="70" fill="#06b6d4" font-size="8" font-weight="bold">EV #5</text>
+        <text x="50" y="165" fill="#f3f4f6" font-size="9">승강장 출발</text>
+        <text x="310" y="45" fill="#f3f4f6" font-size="9">지상 5번출구</text>
       </svg>
     `
   }

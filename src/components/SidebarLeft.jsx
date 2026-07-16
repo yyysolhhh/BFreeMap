@@ -367,7 +367,7 @@ export default function SidebarLeft({
                 <div className="empty-list-msg">제보된 장애물이 없습니다.</div>
               ) : (
                 reportedObstacles.map((obs) => (
-                  <div key={obs.id} className="reported-item">
+                  <div key={obs.id} className={`reported-item ${obs.severity}`}>
                     <div className="item-meta">
                       <AlertTriangle size={14} className={`severity-icon ${obs.severity}`} />
                       <span className="item-title">{obs.title}</span>

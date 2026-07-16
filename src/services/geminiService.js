@@ -8,7 +8,7 @@ export function fileToBase64(file) {
   });
 }
 
-// Gemini Vision API 호출 엔진 (gemini-2.5-flash 활용)
+// Gemini Vision API 호출 엔진 (gemini-3.5-flash 활용)
 export async function analyzeWithGeminiVision(file, apiKey) {
   const base64Data = await fileToBase64(file);
   const cleanBase64 = base64Data.split(',')[1];
@@ -29,7 +29,7 @@ export async function analyzeWithGeminiVision(file, apiKey) {
     }]
   };
 
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)

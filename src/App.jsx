@@ -16,8 +16,8 @@ export default function App() {
 
   const [currentRouteId, setCurrentRouteId] = useState('route1');
   const [profiles, setProfiles] = useState({
-    wheelchair: true,
-    noEscalator: true,
+    wheelchair: false,
+    noEscalator: false,
     stroller: false,
     lowVision: false
   });
@@ -142,7 +142,10 @@ export default function App() {
         />
 
         {/* Right Subway Elevator route steps */}
-        <SidebarRight />
+        <SidebarRight 
+          currentRouteId={currentRouteId}
+          profiles={profiles}
+        />
       </main>
 
       {/* Compliance footer */}

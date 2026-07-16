@@ -54,7 +54,7 @@ export default function SettingsModal({ isOpen, onClose, onSave, savedMapsKey, s
               onChange={(e) => setGeminiKey(e.target.value)}
             />
             <div className="help-text">
-              Gemini key를 등록하면 카메라 제보 시 실제 AI 시각 모델(<code>gemini-2.5-flash</code>)이 사진을 판독합니다.
+              Gemini key를 등록하면 카메라 제보 시 실제 AI 시각 모델(<code>gemini-3.5-flash</code>)이 사진을 판독합니다.
             </div>
           </div>
           

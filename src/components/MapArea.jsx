@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MapPin, Navigation, AlertCircle } from 'lucide-react';
+import { MapPin, Navigation, AlertCircle, GripVertical } from 'lucide-react';
 import { DEMO_ROUTES } from '../constants/routes';
 import { geocodeAddress, fetchGoogleRoute, checkPathObstacleCollision } from '../services/mapService';
 
@@ -16,6 +16,297 @@ export default function MapArea({
   const [endInput, setEndInput] = useState('디큐브시티');
   const [isSearching, setIsAnalyzing] = useState(false);
   const [mapType, setMapType] = useState('leaflet'); // 'google' | 'leaflet'
+
+  const [startSuggestions, setStartSuggestions] = useState([]);
+  const [endSuggestions, setEndSuggestions] = useState([]);
+  const [showStartDropdown, setShowStartDropdown] = useState(false);
+  const [showEndDropdown, setShowEndDropdown] = useState(false);
+
+  const [startCoords, setStartCoords] = useState(null);
+  const [endCoords, setEndCoords] = useState(null);
+  const debounceTimeoutRef = useRef(null);
+
+  // 드래그 가능한 경로탐색 박스 위치 상태 및 Refs
+  const [boxPos, setBoxPos] = useState({ x: 20, y: 20 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartRef = useRef({ x: 0, y: 0 });
+  const boxStartPosRef = useRef({ x: 20, y: 20 });
+
+  const handleDragStart = (clientX, clientY) => {
+    setIsDragging(true);
+    dragStartRef.current = { x: clientX, y: clientY };
+    boxStartPosRef.current = { ...boxPos };
+  };
+
+  const handleMouseDown = (e) => {
+    if (e.button !== 0) return; // Left click only
+    handleDragStart(e.clientX, e.clientY);
+    e.preventDefault();
+  };
+
+  const handleTouchStart = (e) => {
+    if (e.touches.length === 1) {
+      handleDragStart(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  };
+
+  useEffect(() => {
+    const handleMove = (clientX, clientY) => {
+      if (!isDragging) return;
+      const dx = clientX - dragStartRef.current.x;
+      const dy = clientY - dragStartRef.current.y;
+      
+      let newX = boxStartPosRef.current.x + dx;
+      let newY = boxStartPosRef.current.y + dy;
+
+      // 지도 컨테이너 범위 내에서 드래그 오버하지 않게 바운더리 한계 설정
+      const mapContainer = mapContainerRef.current;
+      if (mapContainer) {
+        const rect = mapContainer.getBoundingClientRect();
+        // 600px is the max-width, let's keep a robust bound
+        newX = Math.max(10, Math.min(rect.width - 250, newX));
+        newY = Math.max(10, Math.min(rect.height - 80, newY));
+      }
+
+      setBoxPos({ x: newX, y: newY });
+    };
+
+    const handleMouseMove = (e) => {
+      handleMove(e.clientX, e.clientY);
+    };
+
+    const handleTouchMove = (e) => {
+      if (e.touches.length === 1) {
+        handleMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
+
+    const handleDragEnd = () => {
+      setIsDragging(false);
+    };
+
+    if (isDragging) {
+      document.addEventListener('mousemove', handleMouseMove, { passive: true });
+      document.addEventListener('mouseup', handleDragEnd);
+      document.addEventListener('touchmove', handleTouchMove, { passive: true });
+      document.addEventListener('touchend', handleDragEnd);
+    }
+
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleDragEnd);
+      document.removeEventListener('touchmove', handleTouchMove);
+      document.removeEventListener('touchend', handleDragEnd);
+    };
+  }, [isDragging]);
+
+  // Click outside to close suggestion dropdowns
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (!e.target.closest('#route-start') && !e.target.closest('.autocomplete-dropdown')) {
+        setShowStartDropdown(false);
+      }
+      if (!e.target.closest('#route-end') && !e.target.closest('.autocomplete-dropdown')) {
+        setShowEndDropdown(false);
+      }
+    };
+    document.addEventListener('click', handleOutsideClick);
+    return () => document.removeEventListener('click', handleOutsideClick);
+  }, []);
+
+  // 데모 시나리오 선택 시 검색창 입력박스 텍스트도 동기화 연동
+  useEffect(() => {
+    let startVal = '';
+    let endVal = '';
+    
+    if (currentRouteId === 'route1') {
+      startVal = '신도림역 1번출구';
+      endVal = '디큐브시티';
+    } else if (currentRouteId === 'route2') {
+      startVal = '강남역 11번출구';
+      endVal = '역삼역 방향 보도';
+    } else if (currentRouteId === 'route3') {
+      startVal = '홍대입구역 8번출구';
+      endVal = '연남동 경의선 숲길 초입';
+    } else if (currentRouteId === 'route4') {
+      startVal = '동대입구역 5번출구';
+      endVal = '신라호텔';
+    } else if (currentRouteId === 'custom' && DEMO_ROUTES.custom) {
+      startVal = DEMO_ROUTES.custom.startName || '커스텀 출발지';
+      endVal = DEMO_ROUTES.custom.endName || '커스텀 도착지';
+    }
+
+    if (startVal) setStartInput(startVal);
+    if (endVal) setEndInput(endVal);
+  }, [currentRouteId]);
+
+  // Fetch Autocomplete Suggestions from Google Places primarily, falling back to OSM Nominatim
+  const fetchSuggestions = async (query, type) => {
+    if (!query || query.trim().length < 2) {
+      if (type === 'start') {
+        setStartSuggestions([]);
+        setShowStartDropdown(false);
+      } else {
+        setEndSuggestions([]);
+        setShowEndDropdown(false);
+      }
+      return;
+    }
+
+    // Google Places Autocomplete (우선순위 1순위: CORS 에러가 없고 한국 지역 장소 검색 완벽 지원)
+    if (window.google && window.google.maps && window.google.maps.places) {
+      try {
+        const service = new window.google.maps.places.AutocompleteService();
+        const safeQuery = query.includes("서울") || query.includes("역") ? query : `서울 ${query}`;
+        service.getPlacePredictions({
+          input: safeQuery,
+          componentRestrictions: { country: 'kr' }
+        }, (predictions, status) => {
+          if (status === window.google.maps.places.PlacesServiceStatus.OK && predictions) {
+            const formatted = predictions.map(p => ({
+              name: p.structured_formatting.main_text,
+              address: p.structured_formatting.secondary_text || p.description,
+              fullName: p.description,
+              placeId: p.place_id
+            }));
+            if (type === 'start') {
+              setStartSuggestions(formatted);
+              setShowStartDropdown(true);
+            } else {
+              setEndSuggestions(formatted);
+              setShowEndDropdown(true);
+            }
+          } else {
+            fetchOSMSuggestions(query, type);
+          }
+        });
+        return;
+      } catch (err) {
+        console.warn("구글 플레이스 자동완성 오류, OSM Nominatim으로 대체 우회합니다:", err);
+      }
+    }
+
+    fetchOSMSuggestions(query, type);
+  };
+
+  const fetchOSMSuggestions = async (query, type) => {
+    try {
+      const safeQuery = query.includes("서울") || query.includes("역") ? query : `서울 ${query}`;
+      
+      // 로컬 개발 환경(Vite Proxy) 우선 지원하여 CORS 및 429 에러 완벽 예방
+      let url = `/api/nominatim/search?q=${encodeURIComponent(safeQuery)}&format=json&countrycodes=kr&limit=5&accept-language=ko`;
+      
+      let response;
+      try {
+        response = await fetch(url);
+        if (!response.ok) {
+          throw new Error("Proxy fetch failed");
+        }
+      } catch (err) {
+        // 프록시 경로를 사용할 수 없는 경우(예: 배포 환경) 직접 호출로 폴백
+        const directUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(safeQuery)}&format=json&countrycodes=kr&limit=5&accept-language=ko`;
+        response = await fetch(directUrl);
+      }
+
+      if (response.ok) {
+        const data = await response.json();
+        const formatted = data.map(item => {
+          const parts = item.display_name.split(', ');
+          const name = parts[0];
+          const address = parts.slice(1, 4).join(', ');
+          return {
+            name: name,
+            address: address || item.display_name,
+            fullName: item.display_name,
+            lat: parseFloat(item.lat),
+            lng: parseFloat(item.lon)
+          };
+        });
+
+        if (type === 'start') {
+          setStartSuggestions(formatted);
+          setShowStartDropdown(true);
+        } else {
+          setEndSuggestions(formatted);
+          setShowEndDropdown(true);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to fetch OSM suggestions:", err);
+    }
+  };
+
+  const handleInputKeyDown = (e, type) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const val = type === 'start' ? startInput : endInput;
+      fetchSuggestions(val, type);
+    }
+  };
+
+  const handleStartInputChange = (val) => {
+    setStartInput(val);
+    if (debounceTimeoutRef.current) {
+      clearTimeout(debounceTimeoutRef.current);
+    }
+    if (!val || val.trim().length < 2) {
+      setStartSuggestions([]);
+      setShowStartDropdown(false);
+      return;
+    }
+    debounceTimeoutRef.current = setTimeout(() => {
+      fetchSuggestions(val, 'start');
+    }, 350);
+  };
+
+  const handleEndInputChange = (val) => {
+    setEndInput(val);
+    if (debounceTimeoutRef.current) {
+      clearTimeout(debounceTimeoutRef.current);
+    }
+    if (!val || val.trim().length < 2) {
+      setEndSuggestions([]);
+      setShowEndDropdown(false);
+      return;
+    }
+    debounceTimeoutRef.current = setTimeout(() => {
+      fetchSuggestions(val, 'end');
+    }, 350);
+  };
+
+  const handleSelectSuggestion = (suggestion, type) => {
+    if (type === 'start') {
+      setStartInput(suggestion.name);
+      setStartSuggestions([]);
+      setShowStartDropdown(false);
+      if (suggestion.lat && suggestion.lng) {
+        setStartCoords({ lat: suggestion.lat, lng: suggestion.lng, name: suggestion.name });
+      } else if (suggestion.placeId && window.google && window.google.maps) {
+        const geocoder = new window.google.maps.Geocoder();
+        geocoder.geocode({ placeId: suggestion.placeId }, (results, status) => {
+          if (status === 'OK' && results && results[0]) {
+            const loc = results[0].geometry.location;
+            setStartCoords({ lat: loc.lat(), lng: loc.lng(), name: suggestion.name });
+          }
+        });
+      }
+    } else {
+      setEndInput(suggestion.name);
+      setEndSuggestions([]);
+      setShowEndDropdown(false);
+      if (suggestion.lat && suggestion.lng) {
+        setEndCoords({ lat: suggestion.lat, lng: suggestion.lng, name: suggestion.name });
+      } else if (suggestion.placeId && window.google && window.google.maps) {
+        const geocoder = new window.google.maps.Geocoder();
+        geocoder.geocode({ placeId: suggestion.placeId }, (results, status) => {
+          if (status === 'OK' && results && results[0]) {
+            const loc = results[0].geometry.location;
+            setEndCoords({ lat: loc.lat(), lng: loc.lng(), name: suggestion.name });
+          }
+        });
+      }
+    }
+  };
 
   const mapContainerRef = useRef(null);
   
@@ -37,7 +328,8 @@ export default function MapArea({
   // Dynamic Route stats calculations
   // ----------------------------------------------------
   const getRouteStats = () => {
-    const normalText = routeData.stats.normal.split(' ')[0];
+    // Strip trailing 'm' if present to prevent double 'mm' unit suffixing in UI
+    const normalText = routeData.stats.normal.split(' ')[0].replace(/m$/, '');
     let bypassText = routeData.stats.wheelchair;
     let bypassColor = 'var(--bypass-color)';
 
@@ -55,9 +347,11 @@ export default function MapArea({
       bypassColor = '#818cf8';
     }
 
+    const bypassVal = bypassText.split(' ')[0].replace(/m$/, '');
+
     return {
       normalDist: normalText,
-      bypassDist: bypassText.split(' ')[0],
+      bypassDist: bypassVal,
       bypassColor
     };
   };
@@ -87,8 +381,20 @@ export default function MapArea({
   };
 
   const loadGoogleMapsScript = (apiKey, callback) => {
+    // 만약 이미 구글 맵 객체가 글로벌하게 로드되어 있다면 중복 로드하지 않고 바로 콜백 실행
+    if (window.google && window.google.maps) {
+      callback();
+      return;
+    }
+
     const existing = document.getElementById('google-maps-script');
-    if (existing) existing.remove();
+    if (existing) {
+      // 이미 스크립트가 DOM에 있다면 새로운 스크립트를 중복해서 넣지 않고 콜백 핸들러만 등록
+      window.initGoogleMapCallback = () => {
+        callback();
+      };
+      return;
+    }
 
     window.initGoogleMapCallback = () => {
       callback();
@@ -96,7 +402,7 @@ export default function MapArea({
 
     const script = document.createElement('script');
     script.id = 'google-maps-script';
-    script.src = `https://maps.googleapis.com/maps/api/js?v=weekly&key=${apiKey}&libraries=marker&callback=initGoogleMapCallback`;
+    script.src = `https://maps.googleapis.com/maps/api/js?v=weekly&key=${apiKey}&libraries=marker,places&callback=initGoogleMapCallback`;
     script.async = true;
     script.defer = true;
     script.onerror = () => {
@@ -497,12 +803,19 @@ export default function MapArea({
     setIsAnalyzing(true);
 
     try {
-      const startResult = await geocodeAddress(sVal);
+      let startResult = (startCoords && startCoords.name === sVal) ? startCoords : null;
+      if (!startResult) {
+        startResult = await geocodeAddress(sVal);
+      }
       if (!startResult) {
         alert(`출발지 "${sVal}"을(를) 찾을 수 없습니다. 명칭을 확인해 주세요.`);
         return;
       }
-      const endResult = await geocodeAddress(eVal);
+
+      let endResult = (endCoords && endCoords.name === eVal) ? endCoords : null;
+      if (!endResult) {
+        endResult = await geocodeAddress(eVal);
+      }
       if (!endResult) {
         alert(`도착지 "${eVal}"을(를) 찾을 수 없습니다. 명칭을 확인해 주세요.`);
         return;
@@ -616,54 +929,117 @@ export default function MapArea({
 
   return (
     <section className="map-section">
-      {/* 1. Map Search Panel */}
-      <div className="map-controls">
-        <div className="search-box-container">
-          <div className="search-box-row">
-            <div className="input-with-icon">
-              <MapPin size={14} style={{ color: '#ef4444' }} />
-              <input 
-                type="text" 
-                id="route-start" 
-                placeholder="출발지 입력 (예: 신도림역)" 
-                value={startInput}
-                onChange={(e) => setStartInput(e.target.value)}
-                disabled={mapType === 'leaflet'}
-              />
-            </div>
-            <div className="input-with-icon">
-              <Navigation size={14} style={{ color: '#10b981' }} />
-              <input 
-                type="text" 
-                id="route-end" 
-                placeholder="도착지 입력 (예: 신도림동 현대아파트)" 
-                value={endInput}
-                onChange={(e) => setEndInput(e.target.value)}
-                disabled={mapType === 'leaflet'}
-              />
-            </div>
-            <button 
-              id="btn-find-path" 
-              className="path-search-button"
-              onClick={handleFindPath}
-              disabled={mapType === 'leaflet' || isSearching}
-            >
-              {isSearching ? '검색 중...' : '경로 탐색'}
-            </button>
+      {/* 1. Map Search Panel (Draggable absolute overlay) */}
+      <div 
+        className="search-box-container"
+        style={{
+          left: `${boxPos.x}px`,
+          top: `${boxPos.y}px`,
+          cursor: isDragging ? 'grabbing' : 'default'
+        }}
+      >
+        <div className="search-box-row">
+          {/* 드래그를 위한 핸들 그립 */}
+          <div 
+            className="drag-handle" 
+            onMouseDown={handleMouseDown}
+            onTouchStart={handleTouchStart}
+            style={{
+              cursor: 'grab',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '0 6px 0 0',
+              color: 'var(--text-secondary)',
+              opacity: isDragging ? 1 : 0.6,
+              transition: 'opacity 0.2s',
+              touchAction: 'none'
+            }}
+            title="드래그하여 위치 이동"
+          >
+            <GripVertical size={16} />
           </div>
-          <div className="search-box-presets">
-            <span className="preset-label">데모 시나리오:</span>
-            <select 
-              id="route-selector"
-              value={currentRouteId}
-              onChange={(e) => onChangeRouteId(e.target.value)}
-            >
-              <option value="route1">경로 1: 신도림역 1번 출구 ↔ 테크노마트 주변 인도</option>
-              <option value="route2">경로 2: 강남역 지하 대합실 ↔ 11번 출구 외부 인도</option>
-              <option value="route3">경로 3: 홍대입구역 8번 출구 ↔ 걷고싶은거리 보행광장</option>
-              {DEMO_ROUTES.custom && <option value="custom">{DEMO_ROUTES.custom.name}</option>}
-            </select>
+
+          <div className="input-with-icon">
+            <MapPin size={14} style={{ color: '#ef4444' }} />
+            <input 
+              type="text" 
+              id="route-start" 
+              placeholder="출발지 입력 (예: 신도림역)" 
+              value={startInput}
+              onChange={(e) => handleStartInputChange(e.target.value)}
+              onKeyDown={(e) => handleInputKeyDown(e, 'start')}
+              disabled={isSearching}
+            />
+            
+            {/* Start Input Suggestions Dropdown */}
+            {showStartDropdown && startSuggestions.length > 0 && (
+              <div className="autocomplete-dropdown">
+                {startSuggestions.map((suggestion, index) => (
+                  <div 
+                    key={`start-suggest-${index}`} 
+                    className="autocomplete-item"
+                    onClick={() => handleSelectSuggestion(suggestion, 'start')}
+                  >
+                    <span className="autocomplete-name">{suggestion.name}</span>
+                    <span className="autocomplete-address">{suggestion.address}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
+          
+          <div className="input-with-icon">
+            <Navigation size={14} style={{ color: '#10b981' }} />
+            <input 
+              type="text" 
+              id="route-end" 
+              placeholder="도착지 입력 (예: 디큐브시티)" 
+              value={endInput}
+              onChange={(e) => handleEndInputChange(e.target.value)}
+              onKeyDown={(e) => handleInputKeyDown(e, 'end')}
+              disabled={isSearching}
+            />
+            
+            {/* End Input Suggestions Dropdown */}
+            {showEndDropdown && endSuggestions.length > 0 && (
+              <div className="autocomplete-dropdown">
+                {endSuggestions.map((suggestion, index) => (
+                  <div 
+                    key={`end-suggest-${index}`} 
+                    className="autocomplete-item"
+                    onClick={() => handleSelectSuggestion(suggestion, 'end')}
+                  >
+                    <span className="autocomplete-name">{suggestion.name}</span>
+                    <span className="autocomplete-address">{suggestion.address}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          
+          <button 
+            id="btn-find-path" 
+            className="path-search-button"
+            onClick={handleFindPath}
+            disabled={isSearching}
+          >
+            {isSearching ? '검색 중...' : '경로 탐색'}
+          </button>
+        </div>
+        <div className="search-box-presets">
+          <span className="preset-label">데모 시나리오:</span>
+          <select 
+            id="route-selector"
+            value={currentRouteId}
+            onChange={(e) => onChangeRouteId(e.target.value)}
+          >
+            <option value="route1">경로 1: 신도림역 1번 출구 ↔ 테크노마트 주변 인도</option>
+            <option value="route2">경로 2: 강남역 지하 대합실 ↔ 11번 출구 외부 인도</option>
+            <option value="route3">경로 3: 홍대입구역 8번 출구 ↔ 걷고싶은거리 보행광장</option>
+            <option value="route4">경로 4: 동대입구역 5번 출구 ↔ 신라호텔 로비 (우회로 자동 단축 검증)</option>
+            {DEMO_ROUTES.custom && <option value="custom">{DEMO_ROUTES.custom.name}</option>}
+          </select>
         </div>
       </div>
 
@@ -672,7 +1048,7 @@ export default function MapArea({
         <div id="google-api-warning" className="google-api-warning">
           <AlertCircle size={14} style={{ color: '#f59e0b', flexShrink: 0 }} />
           <span>
-            Google Maps API Key 미등록 상태입니다. 지도 <strong>기본 데모 버전(Leaflet Fallback)</strong>으로 구동되며 실시간 출발지/도착지 도보 검색이 제한됩니다.
+            구글 지도 API 키가 미등록되어 <strong>OpenStreetMap 오픈소스 지도</strong>로 안전 로드되었습니다. 실시간 장소 자동완성 및 보행로 길찾기 기능이 정상 제공됩니다!
           </span>
         </div>
       )}
