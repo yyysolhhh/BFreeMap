@@ -35,23 +35,10 @@ export default function Header({ onOpenSettings }) {
             WebkitTextFillColor: 'transparent',
             textShadow: '0 2px 10px rgba(99, 102, 241, 0.2)'
           }}>
-            온길 
-            <span style={{ 
-              fontSize: '10px', 
-              background: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)', 
-              color: '#ffffff', 
-              padding: '2px 8px', 
-              borderRadius: '6px', 
-              fontWeight: 700, 
-              border: '1px solid rgba(255, 255, 255, 0.15)',
-              WebkitTextFillColor: '#ffffff',
-              letterSpacing: '0.05em'
-            }}>
-              AI
-            </span>
+            온길
           </h1>
           <span style={{ fontSize: '11px', color: '#9ca3af', fontWeight: 500 }}>
-            보행 약자를 위한 실시간 장애물 회피 네비게이션
+            장벽 없는 길
           </span>
         </div>
       </div>
